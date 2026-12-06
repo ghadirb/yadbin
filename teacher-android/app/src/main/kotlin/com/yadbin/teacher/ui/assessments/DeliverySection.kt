@@ -85,7 +85,7 @@ class DeliveryViewModel(private val repo: Repository, private val id: String, in
 }
 
 @Composable
-fun DeliveryCard(assessmentId: String, initial: AssessmentSettings, published: Boolean, classes: List<ClassSummary>, onNeedClasses: () -> Unit) {
+fun DeliveryCard(assessmentId: String, initial: AssessmentSettings, published: Boolean, classes: List<ClassSummary>, onNeedClasses: () -> Unit, onHelp: (String) -> Unit = {}) {
     val c = LocalContainer.current
     val ctx = LocalContext.current
     val vm: DeliveryViewModel = viewModel(key = "delivery-$assessmentId", factory = VmFactory { DeliveryViewModel(c.repository, assessmentId, initial) })
@@ -101,13 +101,19 @@ fun DeliveryCard(assessmentId: String, initial: AssessmentSettings, published: B
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("زمان و جلوگیری از تقلب", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("زمان و جلوگیری از تقلب", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = { onHelp(com.yadbin.teacher.ui.help.HelpTopics.TIMED) }) { Text("آموزش") }
+            }
             settingsSummary(settings).forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
             Text("زمان را سرور کنترل می‌کند؛ ساعت گوشی دانش‌آموز تأثیری ندارد. پاسخ‌ها هنگام آزمون روی سرور ذخیره می‌شود، پس اگر زمان تمام شود یا گوشی خاموش شود، همان پاسخ‌های ثبت‌شده تصحیح می‌شود.", style = MaterialTheme.typography.labelSmall)
             OutlinedButton(onClick = { showSettings = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("تنظیم زمان و ترتیب سؤال‌ها") }
             if (published) {
                 HorizontalDivider()
-                Text("یک لینک برای کل کلاس", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("یک لینک برای کل کلاس", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    TextButton(onClick = { onHelp(com.yadbin.teacher.ui.help.HelpTopics.CLASS_LINK) }) { Text("آموزش") }
+                }
                 Text("لینک را یک بار در گروه کلاس بفرستید؛ هر دانش‌آموز اسم خودش را از فهرست انتخاب می‌کند و آزمون را انجام می‌دهد. نتیجه همین‌جا ثبت می‌شود. هر اسم را فقط یک گوشی می‌تواند انتخاب کند.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = { onNeedClasses(); pickClass = "link" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("ساخت لینک گروهی کلاس") }
                 OutlinedButton(onClick = { onNeedClasses(); pickClass = "live" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("وضعیت زندهٔ دانش‌آموزان") }
