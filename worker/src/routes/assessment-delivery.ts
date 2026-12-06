@@ -198,7 +198,8 @@ export async function getJoin(env: Env, token: string, req?: Request): Promise<R
 export async function claimJoin(req: Request, env: Env, token: string): Promise<Response> {
   const l = await linkByToken(env, token);
   if (!l) throw notFound('این لینک معتبر نیست.');
-  await rateLimitIp(env, req, 'join-claim', 40, 600);
+  // a whole school can share ONE public IP; the per-link limit below still stops floods
+  await rateLimitIp(env, req, 'join-claim', 150, 600);
   await rateLimit(env, `join-claim:token:${token}`, 600, 3600);
   if (!l.active || l.status === 'archived') throw new HttpError(410, 'closed', 'این لینک دیگر فعال نیست.');
   if (l.status !== 'published') throw new HttpError(403, 'not_published', 'این آزمون هنوز منتشر نشده است.');
