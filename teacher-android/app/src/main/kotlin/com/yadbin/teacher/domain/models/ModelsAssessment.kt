@@ -27,6 +27,8 @@ import kotlinx.serialization.json.JsonElement
     /** Only for assessments made from a teacher's book/source. [sourceTitle] is a snapshot, so it survives deleting the source. */
     val sourceId: String? = null,
     val sourceTitle: String? = null,
+    /** v1.5 delivery settings (time limit, window, anti-cheat). Editable even after publishing. */
+    val settings: AssessmentSettings = AssessmentSettings(),
 )
 
 @Serializable data class AssessmentList(val assessments: List<AssessmentInfo> = emptyList(), val filter: String = "all")
@@ -96,3 +98,25 @@ data class QuestionDraft(
     val answers: List<String> = listOf(""),
     val explanation: String = "",
 )
+
+/** v1.5 – time control + anti-cheat. Mirrors worker/src/routes/assessment-delivery.ts. */
+@Serializable data class AssessmentSettings(
+    val timeLimitMinutes: Int? = null, val opensAt: String? = null, val closesAt: String? = null,
+    val shuffleQuestions: Boolean = false, val shuffleOptions: Boolean = false, val forwardOnly: Boolean = false,
+)
+@Serializable data class AssessmentSettingsResponse(val settings: AssessmentSettings = AssessmentSettings())
+
+/** One link for a whole class: the teacher sends it once to the group; students pick their own name. */
+@Serializable data class ClassLinkInfo(val classId: String = "", val className: String? = null, val token: String = "", val url: String = "", val active: Boolean = true)
+@Serializable data class ClassLinkResponse(val link: ClassLinkInfo = ClassLinkInfo())
+
+@Serializable data class LiveParticipant(
+    val studentId: String = "", val name: String = "",
+    /** pending | joined | started | completed | timed_out */
+    val state: String = "pending", val stateLabel: String = "", val claimed: Boolean = false,
+    val percent: Double? = null, val correct: Int? = null, val total: Int? = null, val minutes: Int? = null,
+    val extraMinutes: Int = 0, val focusLosses: Int = 0, val hiddenSeconds: Int = 0, val flagged: Boolean = false,
+)
+@Serializable data class LiveSummary(val total: Int = 0, val pending: Int = 0, val joined: Int = 0, val started: Int = 0, val completed: Int = 0, val timedOut: Int = 0)
+/** Follow-up of who joined / is working / handed in. Alphabetical, never ranked. */
+@Serializable data class LiveRoster(val summary: LiveSummary = LiveSummary(), val participants: List<LiveParticipant> = emptyList(), val notice: String = "")

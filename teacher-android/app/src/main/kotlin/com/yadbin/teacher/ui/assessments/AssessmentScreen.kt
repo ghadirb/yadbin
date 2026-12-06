@@ -237,6 +237,11 @@ fun AssessmentScreen(assessmentId: String, onBack: () -> Unit, onOpenAssessment:
                             }
                         }
 
+                        // ---- v1.5: time control, class link, live follow-up ----
+                        if (!archived && (live || a.status == "ready_to_publish")) item(key = "delivery") {
+                            DeliveryCard(assessmentId, a.settings, published = live, classes = classes, onNeedClasses = vm::loadClasses)
+                        }
+
                         // ---- links ----
                         val links = d.students
                         if (links.isNotEmpty()) {

@@ -3,8 +3,8 @@ import { afterItem, itemScore, pickNext } from '../question-engine/selector';
 import type { PlayPayload, PreviewInfo, SessionState } from '../question-engine/types';
 import type { KvStore } from '../storage/kv';
 import type { PlayApi } from '../sync/api';
-import { autoRetry, flushPending, submitResult } from '../sync/sync';
-import { freshAssessment, isAssessmentState, runAssessment, type AssessmentPayload, type AssessmentState, type AssessmentUi } from '../assessment/runner';
+import { autoRetry, flushPending, pendingKey, submitResult } from '../sync/sync';
+import { applyTiming, freshAssessment, isAssessmentState, runAssessment, type AssessmentPayload, type AssessmentState, type AssessmentUi } from '../assessment/runner';
 
 export interface QuestionInfo { index: number; total: number; ruleJustChanged: boolean }
 export interface GameUi {
@@ -58,19 +58,22 @@ export async function runSession(d: SessionDeps): Promise<SessionOutcome> {
     // Local session exists (started earlier): keep playing offline.
     if (isAssessmentState(local) && d.assessmentUi) return (await runAssessment({ token, api, store, ui: d.assessmentUi, now: d.now, retryIntervalMs: d.retryIntervalMs, preview: d.preview }, local)) === 'finished' ? 'finished' : 'error';
   } else if (r.kind === 'http') {
-    const kind = r.status === 404 ? 'invalid' : r.error === 'canceled' ? 'canceled' : r.error === 'expired' ? 'expired' : 'generic';
+    const kind = r.status === 404 ? 'invalid' : r.error === 'canceled' ? 'canceled' : r.error === 'expired' || r.error === 'closed' || r.error === 'not_open' ? 'expired' : 'generic';
     ui.error(kind, r.message);
     return 'error';
   } else if (r.data?.status === 'completed') {
+    const timedOut = !!r.data?.timedOut && r.data?.kind === 'teacher_assessment' && !!d.assessmentUi;
     await store.del(stateKey(token));
-    ui.end('already');
+    await store.del(pendingKey(token)); // the server already holds the final result (graded from the last autosave when the time ran out)
+    if (timedOut) d.assessmentUi!.end('timeup'); else ui.end('already');
     return 'already_done';
   } else if (r.data?.kind === 'teacher_assessment' && r.data?.session && r.data?.assessment) {
     if (!d.assessmentUi) { ui.error('generic', 'این آزمون در این نسخه باز نمی‌شود. صفحه را دوباره باز کنید.'); return 'error'; }
     const data = r.data as AssessmentPayload;
     const reuse = isAssessmentState(local) && local.sessionId === data.session.id;
     const st = reuse ? (local as unknown as AssessmentState) : freshAssessment(data, now());
-    if (!reuse) await store.set(stateKey(token), st);
+    if (reuse) applyTiming(st, data, now()); // the server's deadline always wins over what the device remembers
+    await store.set(stateKey(token), st);
     return (await runAssessment({ token, api, store, ui: d.assessmentUi, now: d.now, retryIntervalMs: d.retryIntervalMs, preview: d.preview }, st)) === 'finished' ? 'finished' : 'error';
   } else if (!r.data?.session) {
     ui.error('generic', 'مشکلی پیش آمد. صفحه را دوباره باز کنید.'); // e.g. API base misconfigured → HTML instead of JSON

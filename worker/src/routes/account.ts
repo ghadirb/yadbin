@@ -44,10 +44,12 @@ export async function deleteAccount(req: Request, env: Env, teacherId: string) {
 
   await D.batch([
     // Teacher assessments (results -> answers -> attempts -> assignments -> previews -> questions -> assessments)
+    D.prepare(`DELETE FROM assessment_drafts WHERE attempt_id IN ${attempts}`).bind(teacherId),
     D.prepare(`DELETE FROM assessment_results WHERE attempt_id IN ${attempts}`).bind(teacherId),
     D.prepare(`DELETE FROM assessment_answers WHERE attempt_id IN ${attempts}`).bind(teacherId),
     D.prepare(`DELETE FROM assessment_attempts WHERE assessment_student_id IN ${asmtStudents}`).bind(teacherId),
     D.prepare(`DELETE FROM assessment_students WHERE assessment_id IN ${asmt}`).bind(teacherId),
+    D.prepare(`DELETE FROM assessment_class_links WHERE assessment_id IN ${asmt}`).bind(teacherId),
     D.prepare('DELETE FROM assessment_preview_sessions WHERE teacher_id = ?').bind(teacherId),
     D.prepare(`DELETE FROM assessment_questions WHERE assessment_id IN ${asmt}`).bind(teacherId),
     D.prepare('DELETE FROM assessments WHERE teacher_id = ?').bind(teacherId),

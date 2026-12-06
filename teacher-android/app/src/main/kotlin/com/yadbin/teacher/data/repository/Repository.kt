@@ -120,6 +120,12 @@ class Repository(
     suspend fun newAssessmentVersion(id: String) = api.newAssessmentVersion(id)
     suspend fun setAssessmentArchived(id: String, archived: Boolean) = api.setAssessmentArchived(id, archived)
     suspend fun deleteAssessment(id: String) = api.deleteAssessment(id)
+    suspend fun updateAssessmentSettings(id: String, s: AssessmentSettings) = api.updateAssessmentSettings(id, s)
+    suspend fun createClassLink(id: String, classId: String) = api.createClassLink(id, classId)
+    suspend fun liveRoster(id: String, classId: String?) = api.liveRoster(id, classId)
+    suspend fun extendStudent(id: String, studentId: String, minutes: Int) = api.extendStudent(id, studentId, minutes)
+    suspend fun releaseStudentName(id: String, studentId: String) = api.releaseStudentName(id, studentId)
+    suspend fun resetStudentAttempt(id: String, studentId: String) = api.resetStudentAttempt(id, studentId)
     suspend fun aiAssessmentDraft(prompt: String, subject: String?, gradeCode: String?, level: String?, count: Int) = api.aiAssessmentDraft(prompt, subject, gradeCode, level, count)
 
     // ---- Content sources (کتاب‌ها و منابع درسی): reads work offline from the last saved copy; writes and AI always need the network ----

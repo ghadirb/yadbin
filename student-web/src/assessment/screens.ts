@@ -1,13 +1,29 @@
 import { bigButton, clear, h, progress, waitForClick } from '../components/dom';
 import type { AQuestion, AssessmentUi, PreviewResult } from './runner';
 
-const fa = (n: number) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d]);
+const fa = (n: number | string) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d]);
 const LETTERS = ['الف', 'ب', 'ج', 'د'];
+const mmss = (ms: number) => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${fa(String(Math.floor(t / 60)).padStart(2, '0'))}:${fa(String(t % 60).padStart(2, '0'))}`; };
+
+/** Countdown chip. It only DISPLAYS the server's deadline (converted to this clock); the server enforces it either way. */
+function timerChip(deadlineAtMs: number, now: () => number, onZero: () => void): { el: HTMLElement; stop: () => void } {
+  const el = h('div', { class: 'timer', role: 'timer', 'aria-live': 'off', 'data-timer': '1' });
+  let fired = false;
+  const tick = () => {
+    const left = deadlineAtMs - now();
+    el.textContent = `⏱ ${mmss(left)}`;
+    el.classList.toggle('low', left <= 60_000);
+    if (left <= 0 && !fired) { fired = true; onZero(); }
+  };
+  tick();
+  const id = setInterval(tick, 500);
+  return { el, stop: () => clearInterval(id) };
+}
 
 /** Child-facing screens of a Teacher Assessment. Same look as the activities (card / btn / option). Never shows correct answers or a score. */
 export function createAssessmentUi(root: HTMLElement, opts: { preview?: boolean } = {}): AssessmentUi {
   return {
-    async intro(a, preview) {
+    async intro(a, preview, timing) {
       clear(root);
       const go = bigButton(preview ? 'شروع آزمایش' : 'شروع آزمون', () => {}, 'primary');
       root.append(h('section', { class: 'card center', 'data-assessment': 'intro' },
@@ -15,7 +31,9 @@ export function createAssessmentUi(root: HTMLElement, opts: { preview?: boolean 
         a.subject ? h('p', { class: 'end-line' }, `درس: ${a.subject}`) : null,
         a.description ? h('p', {}, a.description) : null,
         h('p', { class: 'end-line' }, `تعداد سؤال: ${fa(a.questionCount)}`),
-        a.suggestedMinutes ? h('p', { class: 'end-line' }, `زمان پیشنهادی: ${fa(a.suggestedMinutes)} دقیقه`) : null,
+        a.timeLimitMinutes ? h('p', { class: 'end-line', 'data-time-limit': '1' }, `زمان آزمون: ${fa(a.timeLimitMinutes)} دقیقه`) : a.suggestedMinutes ? h('p', { class: 'end-line' }, `زمان پیشنهادی: ${fa(a.suggestedMinutes)} دقیقه`) : null,
+        !preview && timing?.deadlineAtMs ? h('p', { class: 'end-line' }, 'زمان از همین لحظه شروع شده است؛ بعد از پایان زمان، آزمون خودکار ارسال می‌شود.') : null,
+        !preview ? h('p', { class: 'end-line' }, 'اگر از این صفحه خارج شوی، معلم متوجه می‌شود.') : null,
         preview ? h('p', {}, 'این اجرا فقط برای آزمایش شماست و در گزارش هیچ دانش‌آموزی ثبت نمی‌شود.') : h('p', {}, 'با دقت بخوان و جواب بده. اگر جواب را نمی‌دانی، می‌توانی بگذری.'),
         go));
       await waitForClick(go);
@@ -23,10 +41,13 @@ export function createAssessmentUi(root: HTMLElement, opts: { preview?: boolean 
 
     ask(q: AQuestion, info) {
       clear(root);
-      return new Promise((resolve) => {
+      return new Promise((resolveRaw) => {
         let value: unknown = info.previous;
+        let chip: { el: HTMLElement; stop: () => void } | null = null;
+        const resolve = (r: { answer?: unknown; direction: 'next' | 'back' | 'timeup' }) => { chip?.stop(); resolveRaw(r); };
         const next = bigButton(info.isLast ? 'ارسال آزمون' : 'بعدی', () => resolve({ answer: value, direction: 'next' }), 'primary');
         const back = info.canGoBack ? bigButton('قبلی', () => resolve({ answer: value, direction: 'back' })) : null;
+        if (info.deadlineAtMs) chip = timerChip(info.deadlineAtMs, info.now ?? Date.now, () => resolve({ answer: value, direction: 'timeup' }));
         const body = h('div', { class: 'a-body' });
 
         if (q.type === 'multiple_choice') {
@@ -47,6 +68,7 @@ export function createAssessmentUi(root: HTMLElement, opts: { preview?: boolean 
           body.append(input);
         }
         root.append(h('section', { class: 'card', 'data-assessment': 'question' },
+          chip?.el,
           progress(info.index, info.total),
           h('p', { class: 'end-line' }, `سؤال ${fa(info.index + 1)} از ${fa(info.total)}`),
           h('h2', { class: 'a-text' }, q.text), body,
@@ -57,6 +79,7 @@ export function createAssessmentUi(root: HTMLElement, opts: { preview?: boolean 
     end(kind) {
       clear(root);
       const msg = kind === 'sent' ? ['آفرین! 🎉', 'آزمون ارسال شد. می‌توانی این صفحه را ببندی.']
+        : kind === 'timeup' ? ['زمان آزمون تمام شد ⏱', 'پاسخ‌هایی که داده بودی ارسال شد. می‌توانی این صفحه را ببندی.']
         : kind === 'saved' ? ['آفرین! 🎉', 'پاسخ‌ها روی دستگاه ذخیره شد و بعداً ارسال می‌شود.'] : ['این آزمون قبلاً انجام شده است.', ''];
       root.append(h('section', { class: 'card center', role: 'status', 'data-assessment': 'end' }, h('h1', {}, msg[0]), msg[1] ? h('p', {}, msg[1]) : null)); // no score is shown to the child
     },

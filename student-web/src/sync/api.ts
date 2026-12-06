@@ -8,6 +8,11 @@ export interface PlayApi {
   complete(token: string, payload: unknown): Promise<ApiResult<any>>;
   /** Child's own progress (v1.1). Optional so older fakes keep working. */
   progress?(token: string): Promise<ApiResult<any>>;
+  /** Autosave of the answers so far (teacher assessments). Optional so older fakes keep working. */
+  save?(token: string, payload: unknown): Promise<ApiResult<any>>;
+  /** Class link (/join/{token}): the roster, and «I am this student». */
+  getJoin?(token: string): Promise<ApiResult<any>>;
+  claim?(token: string, payload: { ref: string; secret: string; resume?: boolean }): Promise<ApiResult<any>>;
 }
 
 export function createApi(base = '', previewOrFetch: boolean | typeof fetch = false, fetchOrTimeout: typeof fetch | number = (...a) => fetch(...a), timeoutMs = 15000): PlayApi {
@@ -30,6 +35,9 @@ export function createApi(base = '', previewOrFetch: boolean | typeof fetch = fa
   return {
     getPlay: (t) => call('GET', `/api/${preview ? 'preview' : 'play'}/${encodeURIComponent(t)}`),
     progress: (t) => call('GET', `/api/play/${encodeURIComponent(t)}/progress`),
+    save: (t, p) => call('POST', `/api/play/${encodeURIComponent(t)}/save`, p),
+    getJoin: (t) => call('GET', `/api/join/${encodeURIComponent(t)}`),
+    claim: (t, p) => call('POST', `/api/join/${encodeURIComponent(t)}/claim`, p),
     complete: (t, p) => call('POST', `/api/${preview ? 'preview' : 'play'}/${encodeURIComponent(t)}/complete`, p),
   };
 }

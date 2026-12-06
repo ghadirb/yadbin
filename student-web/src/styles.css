@@ -46,3 +46,13 @@ h1 { font-size:2rem; margin:.2em 0 .5em; } h2 { font-size:1.5rem; margin:.2em 0 
 .a-input:focus-visible { outline:4px solid #f59e0b; outline-offset:3px; }
 .a-nav { display:flex; gap:12px; justify-content:space-between; flex-wrap:wrap; }
 .a-row { padding:8px 0; border-top:1px solid var(--line); } .a-row.ok strong { color:var(--ok); } .a-row.bad strong { color:var(--retry); }
+
+/* v1.5: timed assessments + class link */
+.timer { position:sticky; top:8px; align-self:flex-start; display:inline-block; background:#e0e7ff; color:#312e81; font-weight:800; padding:6px 14px; border-radius:999px; margin-bottom:10px; font-variant-numeric:tabular-nums; }
+.timer.low { background:#fee2e2; color:#7f1d1d; }
+@media (prefers-color-scheme: dark) { .timer { background:#312e81; color:#e0e7ff; } .timer.low { background:#7f1d1d; color:#fee2e2; } }
+.join-search { width:100%; font:inherit; font-size:1.1rem; padding:12px 16px; border-radius:16px; border:3px solid var(--line); background:var(--card); color:var(--fg); margin:10px 0; }
+.roster { display:grid; grid-template-columns:1fr; gap:10px; margin-top:8px; }
+.roster .option.text { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.roster .option.text:disabled { opacity:.55; cursor:not-allowed; }
+.roster .tag { font-size:.85rem; font-weight:700; opacity:.8; }
