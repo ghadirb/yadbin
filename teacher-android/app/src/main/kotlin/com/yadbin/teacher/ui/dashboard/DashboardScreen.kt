@@ -74,7 +74,7 @@ class DashboardViewModel(private val repo: Repository, private val purchases: Pu
 }
 
 @Composable
-fun DashboardScreen(onOpenClass: (String) -> Unit, onCreateClass: () -> Unit, onLoggedOut: () -> Unit, onOverview: () -> Unit = {}, onAssessments: () -> Unit = {}, onSources: () -> Unit = {}, onSubscription: () -> Unit = {}, onAccount: () -> Unit = {}) {
+fun DashboardScreen(onOpenClass: (String) -> Unit, onCreateClass: () -> Unit, onLoggedOut: () -> Unit, onOverview: () -> Unit = {}, onAssessments: () -> Unit = {}, onSources: () -> Unit = {}, onSubscription: () -> Unit = {}, onAccount: () -> Unit = {}, onHelp: () -> Unit = {}) {
     val c = LocalContainer.current
     val vm: DashboardViewModel = viewModel(factory = VmFactory { DashboardViewModel(c.repository, c.purchases) })
     val sub by vm.sub.collectAsStateWithLifecycle()
@@ -99,6 +99,7 @@ fun DashboardScreen(onOpenClass: (String) -> Unit, onCreateClass: () -> Unit, on
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "منو") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("راهنمای برنامه") }, onClick = { menu = false; onHelp() })
                         DropdownMenuItem(text = { Text("اشتراک من") }, onClick = { menu = false; onSubscription() })
                         DropdownMenuItem(text = { Text("حساب، پشتیبانی و حریم خصوصی") }, onClick = { menu = false; onAccount() })
                         DropdownMenuItem(text = { Text("خروج") }, onClick = { menu = false; vm.logout(onLoggedOut) })
@@ -119,6 +120,7 @@ fun DashboardScreen(onOpenClass: (String) -> Unit, onCreateClass: () -> Unit, on
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                AssistChip(onClick = onHelp, label = { Text("راهنما") })
                 AssistChip(onClick = onAssessments, label = { Text("آزمون‌های من") })
                 AssistChip(onClick = onSources, label = { Text("کتاب‌ها و منابع") })
                 AssistChip(onClick = onOverview, label = { Text("نمای کلی") })

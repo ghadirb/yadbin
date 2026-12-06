@@ -115,7 +115,7 @@ class AssessmentViewModel(private val repo: Repository, private val id: String) 
 }
 
 @Composable
-fun AssessmentScreen(assessmentId: String, onBack: () -> Unit, onOpenAssessment: (String) -> Unit, onRebuildFromSource: (sourceId: String, assessmentId: String) -> Unit = { _, _ -> }) {
+fun AssessmentScreen(assessmentId: String, onBack: () -> Unit, onOpenAssessment: (String) -> Unit, onRebuildFromSource: (sourceId: String, assessmentId: String) -> Unit = { _, _ -> }, onHelp: (String) -> Unit = {}) {
     val c = LocalContainer.current
     val ctx = LocalContext.current
     val vm: AssessmentViewModel = viewModel(key = "assessment-$assessmentId", factory = VmFactory { AssessmentViewModel(c.repository, assessmentId) })
@@ -239,7 +239,7 @@ fun AssessmentScreen(assessmentId: String, onBack: () -> Unit, onOpenAssessment:
 
                         // ---- v1.5: time control, class link, live follow-up ----
                         if (!archived && (live || a.status == "ready_to_publish")) item(key = "delivery") {
-                            DeliveryCard(assessmentId, a.settings, published = live, classes = classes, onNeedClasses = vm::loadClasses)
+                            DeliveryCard(assessmentId, a.settings, published = live, classes = classes, onNeedClasses = vm::loadClasses, onHelp = onHelp)
                         }
 
                         // ---- links ----

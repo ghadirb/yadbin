@@ -60,6 +60,7 @@ object Routes {
     const val SUBSCRIPTION = "subscription"
     const val UPGRADE = "upgrade"
     const val ACCOUNT = "account"
+    const val HELP = "help?topic={topic}"
     const val SOURCES = "sources"
     const val SOURCE = "source/{id}"
     const val SOURCE_QUIZ = "sourceQuiz/{id}?replace={replace}"
@@ -128,6 +129,7 @@ fun AppNav() {
                 onSources = { nav.navigate(Routes.SOURCES) },
                 onSubscription = { nav.navigate(Routes.SUBSCRIPTION) },
                 onAccount = { nav.navigate(Routes.ACCOUNT) },
+                onHelp = { nav.navigate("help") },
                 onLoggedOut = { nav.toLoginClearingStack() },
             )
         }
@@ -190,10 +192,13 @@ fun AppNav() {
         }
         composable(Routes.ASSESSMENT) { e ->
             val id = e.arguments?.getString("id") ?: return@composable
-            AssessmentScreen(assessmentId = id, onBack = { nav.popBackStack() }, onOpenAssessment = { nav.navigate("assessment/$it") }, onRebuildFromSource = { sid, aid -> nav.navigate("sourceQuiz/$sid?replace=$aid") })
+            AssessmentScreen(assessmentId = id, onBack = { nav.popBackStack() }, onOpenAssessment = { nav.navigate("assessment/$it") }, onRebuildFromSource = { sid, aid -> nav.navigate("sourceQuiz/$sid?replace=$aid") }, onHelp = { topic -> nav.navigate("help?topic=$topic") })
         }
         composable(Routes.SUBSCRIPTION) {
             SubscriptionScreen(onBack = { nav.popBackStack() }, onUpgrade = { nav.navigate(Routes.UPGRADE) })
+        }
+        composable(Routes.HELP, arguments = listOf(androidx.navigation.navArgument("topic") { type = androidx.navigation.NavType.StringType; nullable = true; defaultValue = null })) { e ->
+            com.yadbin.teacher.ui.help.HelpScreen(initialTopic = e.arguments?.getString("topic"), onBack = { nav.popBackStack() })
         }
         composable(Routes.ACCOUNT) {
             AccountScreen(onBack = { nav.popBackStack() }, onAccountDeleted = { nav.toLoginClearingStack() })
