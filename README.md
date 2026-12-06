@@ -56,6 +56,8 @@ npm test                              # همهٔ تست‌های Worker
 
 جزئیات بیشتر: `docs/` (آزمون‌های معلم: `docs/teacher-assessments.md`).
 
+**v1.5:** لینک گروهی کلاس (`/join/{token}`)، آزمون‌های زمان‌دار با کنترل سرور، ذخیرهٔ خودکار پاسخ‌ها، ترتیب تصادفی سؤال/گزینه، نشانهٔ خروج از صفحه و «وضعیت زنده» برای معلم — شرح کامل و بررسی محدودیت پلن رایگان در انتهای `docs/teacher-assessments.md`.
+
 ## اپ معلم (Android)
 
 Kotlin + Jetpack Compose (Material 3، RTL)، MVVM + Repository، Room برای cache آفلاین، OkHttp + kotlinx.serialization.

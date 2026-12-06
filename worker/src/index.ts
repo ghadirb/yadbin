@@ -7,6 +7,7 @@ import * as activities from './routes/activities';
 import * as play from './routes/play';
 import * as ap from './routes/assessment-play';
 import * as as_ from './routes/assessments';
+import * as ad from './routes/assessment-delivery';
 import { assessmentDraft } from './ai/assessment-draft';
 import { assessmentDraftFromSource } from './ai/assessment-from-source';
 import * as cs from './routes/content-sources';
@@ -82,6 +83,9 @@ add('POST', '/api/activities/:id/publish', true, (req, env, p, t) => activities.
 // Teacher Assessments share the activity URLs: an assessment token is answered by assessment-play, anything else falls through.
 add('GET', '/api/play/:token', false, async (req, env, p) => (await ap.getPlay(env, p.token, req)) ?? play.getPlay(env, p.token, req));
 add('GET', '/api/play/:token/progress', false, (req, env, p) => play.getProgress(env, p.token, req));
+add('POST', '/api/play/:token/save', false, async (req, env, p) => (await ap.savePlay(req, env, p.token)) ?? json({ error: 'not_found', message: 'یافت نشد.' }, 404));
+add('GET', '/api/join/:token', false, (req, env, p) => ad.getJoin(env, p.token, req));
+add('POST', '/api/join/:token/claim', false, (req, env, p) => ad.claimJoin(req, env, p.token));
 add('POST', '/api/play/:token/complete', false, async (req, env, p) => (await ap.completePlay(req, env, p.token)) ?? play.completePlay(req, env, p.token));
 add('GET', '/api/preview/:token', false, async (req, env, p) => (await ap.getPreview(env, p.token, req)) ?? play.getPreview(env, p.token, req));
 add('POST', '/api/preview/:token/complete', false, async (req, env, p) => (await ap.completePreview(req, env, p.token)) ?? play.completePreview(req, env, p.token));
@@ -108,6 +112,14 @@ add('POST', '/api/assessments/:id/preview', true, (_r, env, p, t) => as_.startAs
 add('POST', '/api/assessments/:id/preview-feedback', true, (req, env, p, t) => as_.assessmentPreviewFeedback(req, env, t, p.id));
 add('POST', '/api/assessments/:id/publish', true, (req, env, p, t) => as_.publishAssessment(req, env, t, p.id));
 add('POST', '/api/assessments/:id/assign', true, (req, env, p, t) => as_.assignAssessment(req, env, t, p.id));
+add('PUT', '/api/assessments/:id/settings', true, (req, env, p, t) => ad.updateSettings(req, env, t, p.id));
+add('POST', '/api/assessments/:id/class-link', true, (req, env, p, t) => ad.createClassLink(req, env, t, p.id));
+add('GET', '/api/assessments/:id/class-links', true, (_r, env, p, t) => ad.listClassLinks(env, t, p.id));
+add('PUT', '/api/assessments/:id/class-link/:classId', true, (req, env, p, t) => ad.setClassLinkActive(req, env, t, p.id, p.classId));
+add('GET', '/api/assessments/:id/live', true, (req, env, p, t) => ad.liveRoster(req, env, t, p.id));
+add('POST', '/api/assessments/:id/students/:sid/extend', true, (req, env, p, t) => ad.extendStudent(req, env, t, p.id, p.sid));
+add('POST', '/api/assessments/:id/students/:sid/release', true, (_r, env, p, t) => ad.releaseName(env, t, p.id, p.sid));
+add('POST', '/api/assessments/:id/students/:sid/reset', true, (_r, env, p, t) => ad.resetStudent(env, t, p.id, p.sid));
 add('GET', '/api/assessments/:id/report', true, (_r, env, p, t) => as_.assessmentReport(env, t, p.id));
 add('GET', '/api/students/:id/assessments', true, (_r, env, p, t) => as_.studentAssessments(env, t, p.id));
 

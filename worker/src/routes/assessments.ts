@@ -6,6 +6,7 @@ import { assessmentProblems, fromRow, MAX_QUESTIONS, questionSchema, QUESTION_TY
 import { addQuestionExtra, assessmentCreateSchema, assessmentFeedbackSchema, assessmentUpdateSchema, assignSchema, publishAssessmentSchema, reorderSchema } from '../assessments/schemas';
 import { playBaseUrl } from '../config/urls';
 import { enforceCreate } from '../subscription/gating';
+import { finalizeExpired } from './assessment-play';
 import { HttpError, json, notFound, readJson } from '../utils/http';
 import { newId, newPlayToken, nowIso } from '../utils/ids';
 import { parse } from '../validation/schemas';
@@ -30,6 +31,12 @@ export async function loadQuestions(db: D1Database, assessmentId: string): Promi
   return results.map(fromRow);
 }
 
+/** Delivery settings (time limit, window, anti-cheat). Editable at any time without touching the content. */
+export function settingsDto(a: any) {
+  return { timeLimitMinutes: a.time_limit_minutes ?? null, opensAt: a.opens_at ?? null, closesAt: a.closes_at ?? null,
+    shuffleQuestions: !!a.shuffle_questions, shuffleOptions: !!a.shuffle_options, forwardOnly: !!a.forward_only };
+}
+
 export function assessmentDto(a: any, extra: { questionCount?: number; assigned?: number; completed?: number } = {}) {
   const g = gradeByCode(a.grade_code);
   return {
@@ -39,6 +46,7 @@ export function assessmentDto(a: any, extra: { questionCount?: number; assigned?
     suggestedMinutes: a.suggested_minutes ?? null, status: a.status, statusLabel: STATUS_LABELS_FA[a.status] ?? a.status,
     questionCount: extra.questionCount ?? 0, assigned: extra.assigned ?? 0, completed: extra.completed ?? 0,
     sourceId: a.source_id ?? null, sourceTitle: a.source_title ?? null,
+    settings: settingsDto(a),
     previewedAt: a.previewed_at ?? null, previewFeedback: a.preview_feedback ?? null, teacherApprovedAt: a.teacher_approved_at ?? null,
     createdAt: a.created_at, updatedAt: a.updated_at, publishedAt: a.published_at ?? null, archivedAt: a.archived_at ?? null,
   };
@@ -172,8 +180,8 @@ export async function duplicateAssessment(env: Env, teacherId: string, id: strin
   const qs = await loadQuestions(env.DB, id);
   const nid = newId(), now = nowIso();
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO assessments (id,teacher_id,root_id,version,title,description,subject,grade_code,level,suggested_minutes,status,created_at,updated_at,source_id,source_title) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(nid, teacherId, nid, 1, `کپی ${a.title}`.slice(0, 100), a.description, a.subject, a.grade_code, a.level, a.suggested_minutes, 'draft', now, now, a.source_id ?? null, a.source_title ?? null),
+    env.DB.prepare('INSERT INTO assessments (id,teacher_id,root_id,version,title,description,subject,grade_code,level,suggested_minutes,status,created_at,updated_at,source_id,source_title,time_limit_minutes,shuffle_questions,shuffle_options,forward_only) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(nid, teacherId, nid, 1, `کپی ${a.title}`.slice(0, 100), a.description, a.subject, a.grade_code, a.level, a.suggested_minutes, 'draft', now, now, a.source_id ?? null, a.source_title ?? null, a.time_limit_minutes ?? null, a.shuffle_questions ?? 0, a.shuffle_options ?? 0, a.forward_only ?? 0),
     ...qs.map((q, i) => insertQuestion(env, nid, newId(), i + 1, asInput(q), now, q.id, q)),
   ]);
   return detail(env, teacherId, nid, 201);
@@ -189,8 +197,8 @@ export async function newAssessmentVersion(env: Env, teacherId: string, id: stri
   const max = (await env.DB.prepare('SELECT MAX(version) AS v FROM assessments WHERE root_id = ?').bind(a.root_id).first<{ v: number }>())?.v ?? a.version;
   const nid = newId(), now = nowIso();
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO assessments (id,teacher_id,root_id,version,title,description,subject,grade_code,level,suggested_minutes,status,created_at,updated_at,source_id,source_title) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(nid, teacherId, a.root_id, max + 1, a.title, a.description, a.subject, a.grade_code, a.level, a.suggested_minutes, 'draft', now, now, a.source_id ?? null, a.source_title ?? null),
+    env.DB.prepare('INSERT INTO assessments (id,teacher_id,root_id,version,title,description,subject,grade_code,level,suggested_minutes,status,created_at,updated_at,source_id,source_title,time_limit_minutes,shuffle_questions,shuffle_options,forward_only) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(nid, teacherId, a.root_id, max + 1, a.title, a.description, a.subject, a.grade_code, a.level, a.suggested_minutes, 'draft', now, now, a.source_id ?? null, a.source_title ?? null, a.time_limit_minutes ?? null, a.shuffle_questions ?? 0, a.shuffle_options ?? 0, a.forward_only ?? 0),
     ...qs.map((q, i) => insertQuestion(env, nid, newId(), i + 1, asInput(q), now, q.id, q)),
   ]);
   return detail(env, teacherId, nid, 201);
@@ -343,8 +351,10 @@ async function assignAssessmentTo(env: Env, teacherId: string, id: string, class
   const chosen = await chooseStudents(env, teacherId, classId, studentIds);
   const have = new Set((await env.DB.prepare('SELECT student_id FROM assessment_students WHERE assessment_id = ?').bind(id).all<{ student_id: string }>()).results.map((r) => r.student_id));
   const now = nowIso();
-  await env.DB.batch(chosen.filter((s) => !have.has(s.id)).map((s) =>
-    env.DB.prepare('INSERT INTO assessment_students (id,assessment_id,student_id,class_id,token,status,assigned_at) VALUES (?,?,?,?,?,?,?)').bind(newId(), id, s.id, classId, newPlayToken(), 'pending', now)));
+  const fresh = chosen.filter((s) => !have.has(s.id));
+  if (fresh.length) // D1 rejects an empty batch: re-assigning students who already have a link (or whose rows the class link made) must not crash
+    await env.DB.batch(fresh.map((s) =>
+      env.DB.prepare('INSERT INTO assessment_students (id,assessment_id,student_id,class_id,token,status,assigned_at) VALUES (?,?,?,?,?,?,?)').bind(newId(), id, s.id, classId, newPlayToken(), 'pending', now)));
   const rows = await env.DB.prepare(
     `SELECT x.student_id, x.token, x.status, s.display_name FROM assessment_students x JOIN students s ON s.id = x.student_id WHERE x.assessment_id = ? AND x.class_id = ? AND x.student_id IN (${chosen.map(() => '?').join(',')}) ORDER BY s.display_name`,
   ).bind(id, classId, ...chosen.map((c) => c.id)).all<any>();
@@ -362,6 +372,7 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 /** Test analysis, not a ranking: counts, mean, range and per-question correctness. No names, no order of students. */
 export async function assessmentReport(env: Env, teacherId: string, id: string) {
   const a = await getOwnedAssessment(env.DB, teacherId, id);
+  await finalizeExpired(env, id); // attempts whose time ran out are closed (from the last autosave) before the teacher reads the numbers
   const c = await counts(env.DB, id);
   const res = await env.DB.prepare(
     `SELECT r.percent, r.correct, r.total, r.duration_ms FROM assessment_results r JOIN assessment_attempts t ON t.id = r.attempt_id WHERE t.assessment_id = ?`,
@@ -394,6 +405,8 @@ export async function assessmentReport(env: Env, teacherId: string, id: string) 
 /** «آزمون‌های معلم» section of one student. Deliberately separate from the cognitive profile; never mixed into its numbers. */
 export async function studentAssessments(env: Env, teacherId: string, studentId: string) {
   const s = await getOwnedStudent(env.DB, teacherId, studentId);
+  const open = await env.DB.prepare("SELECT DISTINCT x.assessment_id FROM assessment_students x JOIN assessment_attempts t ON t.assessment_student_id = x.id WHERE x.student_id = ? AND t.status = 'started'").bind(studentId).all<{ assessment_id: string }>();
+  for (const o of open.results) await finalizeExpired(env, o.assessment_id, studentId);
   const { results } = await env.DB.prepare(
     `SELECT a.id AS assessment_id, a.title, a.subject, a.version, x.status, x.assigned_at, x.completed_at,
             r.total, r.correct, r.unanswered, r.percent, r.duration_ms
@@ -420,6 +433,7 @@ export async function studentAssessments(env: Env, teacherId: string, studentId:
 export function eraseAssessmentDataForStudent(db: D1Database, studentId: string) {
   const ast = '(SELECT id FROM assessment_students WHERE student_id = ?)', att = `(SELECT id FROM assessment_attempts WHERE assessment_student_id IN ${ast})`;
   return [
+    db.prepare(`DELETE FROM assessment_drafts WHERE attempt_id IN ${att}`).bind(studentId),
     db.prepare(`DELETE FROM assessment_answers WHERE attempt_id IN ${att}`).bind(studentId),
     db.prepare(`DELETE FROM assessment_results WHERE attempt_id IN ${att}`).bind(studentId),
     db.prepare(`DELETE FROM assessment_attempts WHERE assessment_student_id IN ${ast}`).bind(studentId),
@@ -429,9 +443,11 @@ export function eraseAssessmentDataForStudent(db: D1Database, studentId: string)
 export function eraseAssessmentDataForClass(db: D1Database, classId: string) {
   const ast = '(SELECT id FROM assessment_students WHERE class_id = ?)', att = `(SELECT id FROM assessment_attempts WHERE assessment_student_id IN ${ast})`;
   return [
+    db.prepare(`DELETE FROM assessment_drafts WHERE attempt_id IN ${att}`).bind(classId),
     db.prepare(`DELETE FROM assessment_answers WHERE attempt_id IN ${att}`).bind(classId),
     db.prepare(`DELETE FROM assessment_results WHERE attempt_id IN ${att}`).bind(classId),
     db.prepare(`DELETE FROM assessment_attempts WHERE assessment_student_id IN ${ast}`).bind(classId),
     db.prepare('DELETE FROM assessment_students WHERE class_id = ?').bind(classId),
+    db.prepare('DELETE FROM assessment_class_links WHERE class_id = ?').bind(classId),
   ];
 }

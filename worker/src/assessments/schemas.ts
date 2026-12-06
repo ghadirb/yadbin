@@ -40,4 +40,34 @@ export const answerSubmitSchema = z.object({
     answeredAt: z.number().finite().optional(),
   })).max(80),
   durationMs: z.number().min(0).max(4 * 3600_000).optional(),
+  focusLosses: z.number().int().min(0).max(10_000).optional(),
+  hiddenMs: z.number().finite().min(0).max(8 * 3600_000).optional(),
 });
+
+export const answerSaveSchema = z.object({
+  sessionId: z.string().uuid(),
+  answers: z.array(z.object({
+    questionId: z.string().max(64),
+    answer: z.unknown().optional(),
+    responseTimeMs: z.number().finite().min(0).max(3600_000).optional(),
+    answeredAt: z.number().finite().optional(),
+  })).max(80),
+  focusLosses: z.number().int().min(0).max(10_000).optional(),
+  hiddenMs: z.number().finite().min(0).max(8 * 3600_000).optional(),
+});
+
+/** Delivery settings: editable at any time (content is untouched). null clears. */
+const isoDate = z.string().refine((v) => Number.isFinite(Date.parse(v)), 'تاریخ معتبر نیست.');
+export const assessmentSettingsSchema = z.object({
+  timeLimitMinutes: z.number().int('زمان معتبر نیست.').min(1, 'زمان معتبر نیست.').max(240, 'حداکثر زمان ۲۴۰ دقیقه است.').nullable().optional(),
+  opensAt: isoDate.nullable().optional(),
+  closesAt: isoDate.nullable().optional(),
+  shuffleQuestions: z.boolean().optional(),
+  shuffleOptions: z.boolean().optional(),
+  forwardOnly: z.boolean().optional(),
+});
+export const classLinkSchema = z.object({ classId: z.string().uuid('کلاس معتبر نیست.') });
+export const extendSchema = z.object({ minutes: z.number().int().min(1, 'زمان معتبر نیست.').max(120, 'حداکثر ۱۲۰ دقیقه.') });
+export const claimSchema = z.object({ ref: z.string().uuid('نام انتخاب‌شده معتبر نیست.'), secret: z.string().min(16).max(128).regex(/^[A-Za-z0-9_-]+$/, 'کد دستگاه معتبر نیست.'),
+  /** true = «I already chose this name earlier»: only succeeds if THIS device still holds the claim (never takes a free name silently). */
+  resume: z.boolean().optional() });

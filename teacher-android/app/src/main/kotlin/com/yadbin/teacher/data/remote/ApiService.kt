@@ -238,6 +238,26 @@ class ApiService(private val c: ApiClient) {
         c.request("POST", "/api/assessments/$id/${if (archived) "archive" else "unarchive"}", AssessmentDetail.serializer())
     suspend fun deleteAssessment(id: String) { c.request("DELETE", "/api/assessments/$id", OkResponse.serializer()) }
     suspend fun assessmentReport(id: String): AssessmentReport = c.request("GET", "/api/assessments/$id/report", AssessmentReport.serializer())
+    // ---- v1.5: time control, class link, live roster ----
+    suspend fun updateAssessmentSettings(id: String, s: AssessmentSettings): AssessmentSettingsResponse {
+        val nul = kotlinx.serialization.json.JsonNull
+        val body = buildJsonObject {
+            put("timeLimitMinutes", s.timeLimitMinutes?.let { JsonPrimitive(it) } ?: nul)
+            put("opensAt", s.opensAt?.let { JsonPrimitive(it) } ?: nul)
+            put("closesAt", s.closesAt?.let { JsonPrimitive(it) } ?: nul)
+            put("shuffleQuestions", s.shuffleQuestions); put("shuffleOptions", s.shuffleOptions); put("forwardOnly", s.forwardOnly)
+        }.toString()
+        return c.request("PUT", "/api/assessments/$id/settings", AssessmentSettingsResponse.serializer(), body)
+    }
+    suspend fun createClassLink(id: String, classId: String): ClassLinkResponse =
+        c.request("POST", "/api/assessments/$id/class-link", ClassLinkResponse.serializer(), buildJsonObject { put("classId", classId) }.toString())
+    suspend fun liveRoster(id: String, classId: String?): LiveRoster =
+        c.request("GET", "/api/assessments/$id/live" + (classId?.let { "?classId=$it" } ?: ""), LiveRoster.serializer())
+    suspend fun extendStudent(id: String, studentId: String, minutes: Int) {
+        c.request("POST", "/api/assessments/$id/students/$studentId/extend", OkResponse.serializer(), buildJsonObject { put("minutes", minutes) }.toString())
+    }
+    suspend fun releaseStudentName(id: String, studentId: String) { c.request("POST", "/api/assessments/$id/students/$studentId/release", OkResponse.serializer()) }
+    suspend fun resetStudentAttempt(id: String, studentId: String) { c.request("POST", "/api/assessments/$id/students/$studentId/reset", OkResponse.serializer()) }
     suspend fun studentAssessments(studentId: String): StudentAssessments = c.request("GET", "/api/students/$studentId/assessments", StudentAssessments.serializer())
     /** AI makes a DRAFT only (never published). No student data is sent. */
     suspend fun aiAssessmentDraft(prompt: String, subject: String?, gradeCode: String?, level: String?, count: Int): AssessmentDetail {
