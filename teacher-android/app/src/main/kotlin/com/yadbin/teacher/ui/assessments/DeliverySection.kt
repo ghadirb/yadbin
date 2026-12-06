@@ -198,6 +198,8 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 @Composable
 private fun LiveDialog(r: LiveRoster, onClose: () -> Unit, onRefresh: () -> Unit, onExtend: (String, Int) -> Unit, onRelease: (String) -> Unit, onReset: (String) -> Unit) {
     var menuFor by remember { mutableStateOf<String?>(null) }
+    // Live follow-up: refresh by itself every 10 s while the dialog is open (no need to press the button).
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(10_000); onRefresh() } }
     var confirmReset by remember { mutableStateOf<LiveParticipant?>(null) }
     AlertDialog(
         onDismissRequest = onClose,
